@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Local Pack Researcher — a competitive intelligence analyst for local search</title>
+<meta name="description" content="A Claude project that turns Claude into an honest competitive intelligence analyst for the Google local pack. It tells you what it can't see, weighs every claim by its source, and finds the gap your own analysis missed." />
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,900;1,9..144,500;1,9..144,900&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+<style>
+  :root{
+    --paper:      #f2ede2;
+    --paper-2:    #eae3d4;
+    --paper-card: #f7f3ea;
+    --ink:        #1b1815;
+    --ink-soft:   #574f44;
+    --ink-faint:  #8b8273;
+    --accent:     #cf3a23;
+    --accent-deep:#a02814;
+    --dead:       #d9d3c6;
+    --dead-ink:   #9b9382;
+    --line:       rgba(27,24,21,.14);
+    --line-2:     rgba(27,24,21,.28);
+    --shadow:     22px 26px 0 -10px rgba(27,24,21,.12);
+    --maxw: 1140px;
+  }
+
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html{ scroll-behavior:smooth; -webkit-text-size-adjust:100%; }
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:"Newsreader", Georgia, serif;
+    font-size:19px;
+    line-height:1.55;
+    overflow-x:hidden;
+    position:relative;
+  }
+
+  /* grain / paper texture overlay */
+  body::before{
+    content:"";
+    position:fixed; inset:0;
+    z-index:9999; pointer-events:none;
+    opacity:.05;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* ---- typography ---- */
+  .mono{ font-family:"IBM Plex Mono", monospace; }
+  .label{
+    font-family:"IBM Plex Mono", monospace;
+    font-size:12.5px; font-weight:500;
+    letter-spacing:.18em; text-transform:uppercase;
+    color:var(--ink-faint);
+  }
+  h1,h2,h3{ font-family:"Fraunces", serif; font-weight:900; line-height:.98; letter-spacing:-.015em; }
+  em, .ital{ font-style:italic; }
+  a{ color:inherit; }
+
+  /* ---- layout ---- */
+  .wrap{ max-width:var(--maxw); margin:0 auto; padding:0 32px; }
+  .rule{ height:1px; background:var(--line); border:0; }
+
+  /* corner crop marks (dossier) */
+  .crop{ position:fixed; width:18px; height:18px; z-index:50; pointer-events:none; opacity:.5; }
+  .crop::before,.crop::after{ content:""; position:absolute; background:var(--ink); }
+  .crop::before{ width:100%; height:1.5px; top:0; left:0; }
+  .crop::after{ width:1.5px; height:100%; top:0; left:0; }
+  .crop.tl{ top:14px; left:14px; }
+  .crop.tr{ top:14px; right:14px; transform:scaleX(-1); }
+  .crop.bl{ bottom:14px; left:14px; transform:scaleY(-1); }
+  .crop.br{ bottom:14px; right:14px; transform:scale(-1,-1); }
+
+  /* ---- top bar ---- */
+  header.bar{
+    position:sticky; top:0; z-index:60;
+    background:color-mix(in srgb, var(--paper) 88%, transparent);
+    backdrop-filter:blur(7px);
+    border-bottom:1px solid var(--line);
+  }
+  .bar-in{ display:flex; align-items:center; justify-content:space-between; gap:20px; padding:14px 32px; max-width:var(--maxw); margin:0 auto; }
+  .brand{ display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
+  .brand .mark{ font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:14px; letter-spacing:.04em; }
+  .brand .mark b{ color:var(--accent); }
+  .brand .sub{ font-size:12.5px; letter-spacing:.16em; }
+  .ghlink{
+    font-family:"IBM Plex Mono",monospace; font-size:13px; font-weight:500;
+    text-decoration:none; padding:9px 16px; border:1.5px solid var(--ink);
+    border-radius:2px; white-space:nowrap; transition:.18s;
+  }
+  .ghlink:hover{ background:var(--ink); color:var(--paper); }
+
+  /* ---- hero ---- */
+  .hero{ padding:clamp(60px,9vw,120px) 0 clamp(50px,7vw,90px); position:relative; }
+  .hero-grid{ display:grid; grid-template-columns:1.35fr .85fr; gap:56px; align-items:center; }
+  .eyebrow{ display:inline-flex; align-items:center; gap:10px; margin-bottom:30px; }
+  .eyebrow .dot{ width:7px; height:7px; border-radius:50%; background:var(--accent); animation:blink 2.4s steps(1) infinite; }
+  @keyframes blink{ 0%,70%{opacity:1} 71%,100%{opacity:.25} }
+  h1.head{
+    font-size:clamp(40px,6.4vw,80px);
+    margin-bottom:28px;
+  }
+  h1.head .strike{ position:relative; white-space:nowrap; }
+  h1.head .strike::after{ content:""; position:absolute; left:-2px; right:-2px; top:54%; height:4px; background:var(--ink-faint); transform:rotate(-1.4deg); }
+  h1.head .live{ font-style:italic; color:var(--accent); position:relative; }
+  h1.head .live::after{ content:""; position:absolute; left:0; right:0; bottom:6px; height:10px; background:var(--accent); opacity:.16; z-index:-1; }
+  .lede{ font-size:clamp(19px,2vw,22px); color:var(--ink-soft); max-width:42ch; margin-bottom:18px; }
+  .lede2{ font-size:17px; color:var(--ink-faint); max-width:46ch; margin-bottom:36px; font-style:italic; }
+  .cta-row{ display:flex; gap:16px; flex-wrap:wrap; align-items:center; }
+  .btn{
+    font-family:"IBM Plex Mono",monospace; font-size:14.5px; font-weight:600; letter-spacing:.02em;
+    text-decoration:none; padding:15px 26px; border-radius:2px; display:inline-flex; align-items:center; gap:11px;
+    transition:.18s; border:1.5px solid var(--ink);
+  }
+  .btn.primary{ background:var(--ink); color:var(--paper); }
+  .btn.primary:hover{ background:var(--accent); border-color:var(--accent); transform:translate(-2px,-2px); box-shadow:5px 5px 0 var(--ink); }
+  .btn.ghost{ background:transparent; color:var(--ink); }
+  .btn.ghost:hover{ background:var(--paper-2); }
+  .btn .arr{ transition:transform .18s; }
+  .btn:hover .arr{ transform:translateX(3px); }
+
+  /* stylized local pack card (hero visual) */
+  .packcard{ position:relative; }
+  .packcard .frame{
+    background:var(--paper-card); border:1.5px solid var(--ink);
+    box-shadow:var(--shadow); padding:22px 22px 18px; transform:rotate(1.4deg);
+  }
+  .packcard .frame:hover{ transform:rotate(0deg); transition:transform .4s cubic-bezier(.2,.8,.2,1); }
+  .packcard . qbar{ font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--ink-soft); border:1px solid var(--line-2); border-radius:30px; padding:7px 14px; margin-bottom:16px; display:flex; align-items:center; gap:8px; }
+  .packcard .qbar::before{ content:""; width:11px; height:11px; border:2px solid var(--ink-faint); border-radius:50%; flex:none; }
+  .prow{ display:grid; grid-template-columns:auto 1fr auto; gap:12px; align-items:center; padding:12px 4px; border-bottom:1px dashed var(--line); }
+  .prow:last-child{ border-bottom:0; }
+  .prow .pos{ font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:13px; color:var(--ink-faint); width:22px; }
+  .prow .nm{ font-family:"Fraunces",serif; font-weight:600; font-size:16px; line-height:1.1; }
+  .prow .rv{ font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--ink-soft); text-align:right; }
+  .prow.you{ background:linear-gradient(90deg, rgba(207,58,35,.1), transparent); margin:0 -8px; padding-left:12px; padding-right:12px; border-radius:3px; }
+  .prow.you .pos{ color:var(--accent); }
+  .prow.you::after{ content:"YOU"; font-family:"IBM Plex Mono",monospace; font-size:9px; letter-spacing:.12em; background:var(--accent); color:var(--paper); padding:2px 5px; border-radius:2px; margin-left:6px; }
+  .packcard .cap{ font-family:"IBM Plex Mono",monospace; font-size:10.5px; letter-spacing:.1em; color:var(--ink-faint); margin-top:14px; text-transform:uppercase; }
+
+  /* ---- section scaffolding ---- */
+  section{ padding:clamp(64px,8vw,108px) 0; position:relative; }
+  .sec-head{ display:flex; align-items:baseline; gap:18px; margin-bottom:46px; }
+  .sec-num{ font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:14px; color:var(--accent); padding-top:6px; }
+  .sec-title{ font-size:clamp(28px,3.6vw,42px); flex:1; }
+  .sec-kicker{ font-size:17px; color:var(--ink-soft); max-width:48ch; margin-top:14px; font-style:italic; }
+
+  /* ---- won't do ---- */
+  .wont{ background:var(--ink); color:var(--paper); }
+  .wont .sec-num{ color:var(--accent); }
+  .wont .sec-title{ color:var(--paper); }
+  .wont .sec-kicker{ color:rgba(242,237,226,.6); }
+  .wont .rule{ background:rgba(242,237,226,.18); }
+  .wlist{ display:grid; grid-template-columns:repeat(3,1fr); gap:0; border-top:1px solid rgba(242,237,226,.2); }
+  .wcell{ padding:34px 28px 34px 0; border-bottom:1px solid rgba(242,237,226,.2); }
+  .wcell:not(:nth-child(3n)){ border-right:1px solid rgba(242,237,226,.2); padding-right:36px; }
+  .wcell:nth-child(n+1):not(:nth-child(3n+1)){ padding-left:36px; }
+  .wcell .no{ font-family:"IBM Plex Mono",monospace; font-size:13px; color:var(--accent); letter-spacing:.1em; margin-bottom:16px; }
+  .wcell h3{ font-size:25px; color:var(--paper); margin-bottom:12px; line-height:1.04; }
+  .wcell p{ color:rgba(242,237,226,.66); font-size:16.5px; }
+
+  /* ---- toggle demo ---- */
+  .demo-stage{ border:1.5px solid var(--ink); background:var(--paper-card); box-shadow:var(--shadow); }
+  .demo-q{ padding:24px 30px; border-bottom:1.5px solid var(--ink); display:flex; gap:14px; align-items:flex-start; background:var(--paper-2); }
+  .demo-q .who{ font-family:"IBM Plex Mono",monospace; font-size:11px; letter-spacing:.14em; color:var(--ink-faint); padding-top:4px; white-space:nowrap; }
+  .demo-q .msg{ font-family:"Fraunces",serif; font-weight:600; font-size:clamp(20px,2.6vw,27px); line-height:1.12; }
+
+  .switch-row{ display:flex; align-items:center; justify-content:space-between; gap:20px; padding:20px 30px; border-bottom:1px dashed var(--line); flex-wrap:wrap; }
+  .switch{ position:relative; display:inline-flex; background:var(--paper-2); border:1.5px solid var(--ink); border-radius:4px; padding:4px; }
+  .switch button{ position:relative; z-index:2; font-family:"IBM Plex Mono",monospace; font-size:13px; font-weight:600; letter-spacing:.06em; padding:11px 22px; border:0; background:transparent; color:var(--ink-faint); cursor:pointer; border-radius:2px; transition:color .25s; }
+  .switch button.on{ color:var(--paper); }
+  .switch .pill{ position:absolute; z-index:1; top:4px; bottom:4px; border-radius:2px; transition:transform .32s cubic-bezier(.55,.1,.2,1), background .32s; }
+  .switch-hint{ font-family:"IBM Plex Mono",monospace; font-size:12.5px; color:var(--ink-soft); display:flex; align-items:center; gap:8px; }
+  .switch-hint .blip{ color:var(--accent); animation:nudge 1.6s ease-in-out infinite; display:inline-block; }
+  @keyframes nudge{ 0%,100%{transform:translateX(0)} 50%{transform:translateX(-5px)} }
+
+  .answer{ padding:32px 30px 34px; position:relative; }
+  .panel{ display:none; }
+  .panel.show{ display:block; animation:rise .42s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes rise{ from{opacity:0; transform:translateY(12px)} to{opacity:1; transform:none} }
+  .verdict{ font-family:"IBM Plex Mono",monospace; font-size:12px; letter-spacing:.12em; display:inline-flex; align-items:center; gap:8px; padding:6px 12px; border-radius:2px; margin-bottom:20px; }
+  .verdict.bad{ background:var(--dead); color:var(--dead-ink); }
+  .verdict.good{ background:var(--accent); color:var(--paper); }
+  .panel.summary p{ color:var(--dead-ink); font-size:18px; filter:grayscale(1); }
+  .panel.research .qs{ list-style:none; counter-reset:q; margin:18px 0; }
+  .panel.research .qs li{ counter-increment:q; position:relative; padding:14px 0 14px 46px; border-bottom:1px dashed var(--line); }
+  .panel.research .qs li::before{ content:counter(q); position:absolute; left:0; top:13px; font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:13px; color:var(--paper); background:var(--accent); width:26px; height:26px; border-radius:50%; display:grid; place-items:center; }
+  .panel.research .qs li b{ font-weight:600; }
+  .panel.research .gut{ margin-top:20px; padding:16px 20px; border-left:3px solid var(--accent); background:var(--paper-2); font-style:italic; color:var(--ink-soft); }
+  .panel.research .cantsee{ color:var(--accent-deep); font-style:italic; }
+
+  /* ---- teardown ---- */
+  .teardown{ background:var(--paper-2); }
+  .teardown .sec-title .ital{ color:var(--accent); }
+  .td-grid{ display:grid; grid-template-columns:1fr 1fr; gap:30px; align-items:start; }
+  .td-card{ background:var(--paper-card); border:1.5px solid var(--ink); padding:26px 26px 22px; box-shadow:var(--shadow); }
+  .td-card .tier{ font-family:"IBM Plex Mono",monospace; font-size:11px; letter-spacing:.14em; color:var(--accent); margin-bottom:6px; }
+  .td-query{ font-family:"IBM Plex Mono",monospace; font-size:13px; color:var(--ink-soft); margin-bottom:20px; padding-bottom:16px; border-bottom:1px solid var(--line); }
+  .td-query b{ color:var(--ink); }
+  .trow{ display:grid; grid-template-columns:30px 1fr auto; gap:14px; align-items:center; padding:14px 0; border-bottom:1px dashed var(--line); }
+  .trow:last-child{ border-bottom:0; }
+  .trow .pos{ font-family:"Fraunces",serif; font-weight:900; font-size:22px; color:var(--ink-faint); }
+  .trow .nm{ font-family:"Fraunces",serif; font-weight:600; font-size:17px; }
+  .trow .nm small{ display:block; font-family:"IBM Plex Mono",monospace; font-weight:400; font-size:11px; color:var(--ink-faint); letter-spacing:.04em; margin-top:2px; }
+  .trow .stat{ text-align:right; font-family:"IBM Plex Mono",monospace; font-size:13px; }
+  .trow .stat .rev{ font-weight:600; }
+  .trow .stat .rt{ color:var(--ink-faint); font-size:11px; }
+  .trow.you{ background:linear-gradient(90deg, rgba(207,58,35,.1), transparent); margin:0 -12px; padding:14px 12px; border-radius:3px; }
+  .trow.you .pos{ color:var(--accent); }
+  .annot{ display:flex; flex-direction:column; gap:18px; }
+  .note{ position:relative; padding:20px 22px 20px 24px; border:1.5px solid var(--ink); background:var(--paper-card); }
+  .note .tag{ position:absolute; top:-11px; left:18px; font-family:"IBM Plex Mono",monospace; font-size:11px; font-weight:600; letter-spacing:.1em; padding:3px 10px; }
+  .note.catch{ border-color:var(--accent); }
+  .note.catch .tag{ background:var(--accent); color:var(--paper); }
+  .note.caveat .tag{ background:var(--ink); color:var(--paper); }
+  .note.verdict-note{ background:var(--ink); color:var(--paper); border-color:var(--ink); }
+  .note.verdict-note .tag{ background:var(--accent); color:var(--paper); }
+  .note h4{ font-family:"Fraunces",serif; font-weight:600; font-size:19px; margin-bottom:8px; }
+  .note p{ font-size:16px; color:var(--ink-soft); }
+  .note.verdict-note h4{ color:var(--paper); }
+  .note.verdict-note p{ color:rgba(242,237,226,.72); }
+
+  /* ---- final CTA ---- */
+  .final{ text-align:center; padding:clamp(80px,11vw,150px) 0; }
+  .final h2{ font-size:clamp(32px,5.2vw,64px); max-width:16ch; margin:0 auto 22px; }
+  .final h2 .live{ font-style:italic; color:var(--accent); }
+  .final p{ color:var(--ink-soft); max-width:50ch; margin:0 auto 38px; font-size:18px; }
+  .steps{ display:flex; gap:14px; justify-content:center; flex-wrap:wrap; margin:40px auto 0; max-width:760px; }
+  .step{ flex:1; min-width:200px; text-align:left; border-top:2px solid var(--ink); padding-top:14px; }
+  .step .n{ font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--accent); letter-spacing:.1em; }
+  .step p{ margin:8px 0 0; font-size:15.5px; color:var(--ink-soft); }
+
+  /* ---- footer ---- */
+  footer{ border-top:1px solid var(--line); padding:40px 0 60px; }
+  .foot-in{ display:flex; align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap; }
+  .foot-in .built{ font-family:"Fraunces",serif; font-style:italic; font-size:19px; }
+  .foot-in .built a{ color:var(--accent); text-decoration:none; border-bottom:1px solid var(--accent); }
+  .foot-files{ font-family:"IBM Plex Mono",monospace; font-size:11.5px; color:var(--ink-faint); letter-spacing:.04em; }
+
+  /* reveal on scroll */
+  .reveal{ opacity:0; transform:translateY(22px); transition:opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1); }
+  .reveal.in{ opacity:1; transform:none; }
+
+  /* ---- responsive ---- */
+  @media (max-width:860px){
+    body{ font-size:18px; }
+    .hero-grid{ grid-template-columns:1fr; gap:44px; }
+    .packcard{ max-width:420px; }
+    .wlist{ grid-template-columns:1fr; }
+    .wcell{ padding:28px 0 !important; border-right:0 !important; }
+    .td-grid{ grid-template-columns:1fr; }
+    .brand .sub{ display:none; }
+  }
+  @media (max-width:520px){
+    .wrap{ padding:0 22px; }
+    .bar-in{ padding:12px 22px; }
+    .switch-row{ gap:14px; }
+    .demo-q{ flex-direction:column; gap:8px; }
+    .step{ min-width:100%; }
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{ animation:none !important; transition:none !important; }
+    .reveal{ opacity:1; transform:none; }
+  }
+</style>
+</head>
+<body>
+
+<span class="crop tl"></span><span class="crop tr"></span><span class="crop bl"></span><span class="crop br"></span>
+
+<header class="bar">
+  <div class="bar-in">
+    <div class="brand">
+      <span class="mark">LOCAL&nbsp;PACK&nbsp;<b>RESEARCHER</b></span>
+      <span class="sub label">Competitive Intelligence · Local Search</span>
+    </div>
+    <a class="ghlink" href="https://github.com/rbart87/Local-Pack-Competitive-Intelligence-Analyst">Get it on GitHub ↗</a>
+  </div>
+</header>
+
+<!-- ============ HERO ============ -->
+<section class="hero">
+  <div class="wrap">
+    <div class="hero-grid">
+      <div>
+        <span class="eyebrow"><span class="dot"></span><span class="label">A Claude Project · Drop-in Knowledge Pack</span></span>
+        <h1 class="head">
+          Every local-SEO tool promises you rankings. This one tells you what it <span class="live">can't see.</span>
+        </h1>
+        <p class="lede">You open Google, search a trade, and stare at the three businesses on the map. Now what? That's the gap this fills.</p>
+        <p class="lede2">It won't recite the 200 ranking factors. It asks what you're actually trying to do, weighs every claim by where it came from, and finds the gap your own analysis missed.</p>
+        <div class="cta-row">
+          <a class="btn primary" href="https://github.com/rbart87/Local-Pack-Competitive-Intelligence-Analyst">Get it on GitHub <span class="arr">↗</span></a>
+          <a class="btn ghost" href="#demo">See it work <span class="arr">↓</span></a>
+        </div>
+      </div>
+
+      <div class="packcard">
+        <div class="frame">
+          <div class="qbar">ac repair near me</div>
+          <div class="prow"><span class="pos">1</span><span class="nm">Economy Heating &amp; Air</span><span class="rv">4.9 ★ · 347</span></div>
+          <div class="prow"><span class="pos">2</span><span class="nm">Royalty Heating &amp; Air</span><span class="rv">5.0 ★ · 382</span></div>
+          <div class="prow you"><span class="pos">3</span><span class="nm">Belle Air Systems</span><span class="rv">5.0 ★ · 106</span></div>
+          <div class="cap">The prize: three slots, one map. Who wins, and why?</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 01 — WHAT IT WON'T DO ============ -->
+<section class="wont reveal">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-num">01</span>
+      <div style="flex:1">
+        <h2 class="sec-title">We lead with the disclaimers. On purpose.</h2>
+        <p class="sec-kicker">Local search is full of confident people selling guesses. The trust comes from saying plainly what this won't do.</p>
+      </div>
+    </div>
+    <div class="wlist">
+      <div class="wcell">
+        <div class="no">WON'T — 01</div>
+        <h3>Promise you a ranking.</h3>
+        <p>Nobody can. Local rankings are partly opaque and partly outside anyone's control. Anyone guaranteeing a pack spot is guessing.</p>
+      </div>
+      <div class="wcell">
+        <div class="no">WON'T — 02</div>
+        <h3>Pretend to see your pack.</h3>
+        <p>Google personalizes results by location, so a search it runs won't match your customer's. It tells you exactly what to grab, then does the real work on that.</p>
+      </div>
+      <div class="wcell">
+        <div class="no">WON'T — 03</div>
+        <h3>Recommend a shortcut.</h3>
+        <p>No fake reviews, stuffed business names, or anything that gets a profile suspended. It flags competitors doing it — never recommends it.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 02 — THE TOGGLE DEMO ============ -->
+<section id="demo" class="reveal">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-num">02</span>
+      <div style="flex:1">
+        <h2 class="sec-title">Same question. Two kinds of answer.</h2>
+        <p class="sec-kicker">A summarizer shrinks what you hand it. A researcher refuses to perform without scope. Flip the switch and feel the difference.</p>
+      </div>
+    </div>
+
+    <div class="demo-stage">
+      <div class="demo-q">
+        <span class="who">USER ASKS —</span>
+        <span class="msg">"Research HVAC in Sacramento for me."</span>
+      </div>
+
+      <div class="switch-row">
+        <div class="switch" id="switch">
+          <span class="pill" id="pill"></span>
+          <button data-mode="summary">SUMMARIZER</button>
+          <button data-mode="research" class="on">RESEARCHER</button>
+        </div>
+        <span class="switch-hint"><span class="blip">◂</span> flip it — one starts wrong on purpose</span>
+      </div>
+
+      <div class="answer">
+        <!-- SUMMARIZER -->
+        <div class="panel summary" data-panel="summary">
+          <span class="verdict bad">✗ GENERIC · UNUSABLE</span>
+          <p>Here's an overview of HVAC SEO in Sacramento. The local pack is influenced by relevance, distance, and prominence. Top factors include profile completeness, reviews, citations, and on-page SEO. Sacramento is a competitive market with many established HVAC companies. To rank, focus on getting more reviews, completing your profile, and building local citations…</p>
+          <p style="margin-top:16px; font-style:italic; font-size:15px; filter:none; color:var(--ink-faint);">That's a generic article. It didn't ask why, it can't see the real pack, and it would read the same for any city.</p>
+        </div>
+
+        <!-- RESEARCHER -->
+        <div class="panel research show" data-panel="research">
+          <span class="verdict good">✓ INVESTIGATION · SCOPED</span>
+          <p>Before I dig in, three quick things so I don't waste your time:</p>
+          <ol class="qs">
+            <li><b>The job.</b> Are you pitching a Sacramento HVAC shop, diagnosing a client, or sizing the market to decide if it's worth targeting?</li>
+            <li><b>The query.</b> "HVAC" is broad — the pack for "ac repair near me" looks different from "hvac installation sacramento." Which one matters here?</li>
+            <li><b>The data.</b> Have you pulled the live pack yet? <span class="cantsee">I can't see your local results from here — Google personalizes them by location</span> — so a screenshot or rank-tracker export is gold. If not, I'll tell you exactly how to grab a clean one.</li>
+          </ol>
+          <p class="gut">Quick gut check while you answer: who do <em>you</em> think is winning that pack right now? That tells me where to push.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 03 — THE TEARDOWN ============ -->
+<section class="teardown reveal">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-num">03</span>
+      <div style="flex:1">
+        <h2 class="sec-title">Watch it on a <span class="ital">real</span> market.</h2>
+        <p class="sec-kicker">A live read of the Roseville, CA HVAC pack — real profile data, no invented numbers. Here's the part a summarizer never reaches.</p>
+      </div>
+    </div>
+
+    <div class="td-grid">
+      <div class="td-card">
+        <div class="tier">TIER 1 — DIRECT OBSERVATION</div>
+        <div class="td-query">Captured pack for <b>"hvac shop in roseville, ca"</b></div>
+        <div class="trow">
+          <span class="pos">1</span>
+          <span class="nm">Economy Heating &amp; Air <small>HVAC contractor · 15+ yrs</small></span>
+          <span class="stat"><span class="rev">347 reviews</span><br><span class="rt">4.9 ★</span></span>
+        </div>
+        <div class="trow">
+          <span class="pos">2</span>
+          <span class="nm">Royalty Heating &amp; Air <small>Open 24 hrs · booking</small></span>
+          <span class="stat"><span class="rev">382 reviews</span><br><span class="rt">5.0 ★</span></span>
+        </div>
+        <div class="trow you">
+          <span class="pos">3</span>
+          <span class="nm">Belle Air Systems <small>the prospect · closes 7PM</small></span>
+          <span class="stat"><span class="rev">106 reviews</span><br><span class="rt">5.0 ★</span></span>
+        </div>
+      </div>
+
+      <div class="annot">
+        <div class="note catch">
+          <span class="tag">THE CATCH — PROXIMITY</span>
+          <h4>It's not a location problem.</h4>
+          <p>The two shops beating Belle Air sit <em>farther</em> from the search center than businesses that ranked below them. So location isn't deciding this pack — prominence is. That's the good news: you can't move a building, but you can build reviews.</p>
+        </div>
+        <div class="note caveat">
+          <span class="tag">HONEST CAVEAT — QUERY</span>
+          <h4>This isn't the money query.</h4>
+          <p>The captured pack names the city, so Google weighs prominence. The real query — "ac repair near me" — anchors to the customer's exact spot and reshuffles by proximity. A useful proxy, not the final word. Confirm before promising anything.</p>
+        </div>
+        <div class="note verdict-note">
+          <span class="tag">THE PATTERN + DIFFICULTY</span>
+          <h4>A ~250-review gap — the closeable kind.</h4>
+          <p>Belle Air cracked the pack at a perfect 5.0, so quality isn't the wall — visibility is. Likely lever: review velocity. A multi-month grind, but winnable, because the thing holding it back is fixable.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FINAL CTA ============ -->
+<section class="final reveal">
+  <div class="wrap">
+    <h2>Drop it into a Claude project. Tell it the <span class="live">trade and the town.</span></h2>
+    <p>It'll ask you two or three sharp questions first — then research better because it knows the job. One metro, one trade at a time.</p>
+    <a class="btn primary" href="https://github.com/rbart87/Local-Pack-Competitive-Intelligence-Analyst" style="font-size:16px; padding:18px 34px;">Get it on GitHub <span class="arr">↗</span></a>
+    <div class="steps">
+      <div class="step"><span class="n">STEP 01</span><p>Create a new Claude project and add the files to its knowledge.</p></div>
+      <div class="step"><span class="n">STEP 02</span><p>Paste the one-line instruction from the README into custom instructions.</p></div>
+      <div class="step"><span class="n">STEP 03</span><p>Start a chat. Name the trade and the town. Answer its questions.</p></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap foot-in">
+    <span class="built">Built by <a href="https://rbworks.co">Ryan Barry · RB Works</a></span>
+    <span class="foot-files">identity · rules · examples · source-tiers · ranking-signals · research-frameworks · glossary</span>
+  </div>
+</footer>
+
+<script>
+  // --- toggle demo ---
+  (function(){
+    var sw = document.getElementById('switch');
+    var pill = document.getElementById('pill');
+    var btns = sw.querySelectorAll('button');
+    var panels = document.querySelectorAll('.panel');
+
+    function place(mode){
+      var active = sw.querySelector('button[data-mode="'+mode+'"]');
+      pill.style.width = active.offsetWidth + 'px';
+      pill.style.transform = 'translateX(' + (active.offsetLeft - 4) + 'px)';
+      pill.style.background = (mode === 'research') ? 'var(--accent)' : 'var(--dead-ink)';
+    }
+    function set(mode){
+      btns.forEach(function(b){ b.classList.toggle('on', b.dataset.mode === mode); });
+      panels.forEach(function(p){ p.classList.toggle('show', p.dataset.panel === mode); });
+      place(mode);
+    }
+    btns.forEach(function(b){ b.addEventListener('click', function(){ set(b.dataset.mode); }); });
+    // init (default = researcher, lead with strength)
+    window.addEventListener('load', function(){ place('research'); });
+    window.addEventListener('resize', function(){ var on = sw.querySelector('button.on'); place(on.dataset.mode); });
+    place('research');
+  })();
+
+  // --- scroll reveal ---
+  (function(){
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, { threshold:.12 });
+    document.querySelectorAll('.reveal').forEach(function(el){ io.observe(el); });
+  })();
+</script>
+</body>
+</html>
